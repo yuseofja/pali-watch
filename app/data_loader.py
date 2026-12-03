@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Cached data loading for the streamlit map
+Cached data loading for the streamlit app
 
 The analysis pipeline (currently notebooks/) is responsible for calculating all
 of the metrics and exporting to geojson. This file simply reads the layer file.
@@ -12,12 +12,25 @@ Created on Sun Nov 29 15:10:08 2026
 
 import logging
 import streamlit as st
+import pandas as pd
 import geopandas as gpd
 from pathlib import Path
 
-from config import MAP_CRS, DISPLACEMENT_LAYER_PATH, DISPLACEMENT_REQUIRED_COLUMNS
+from config import (MAP_CRS, 
+                    DISPLACEMENT_LAYER_PATH, 
+                    DISPLACEMENT_REQUIRED_COLUMNS,
+                    TIMESERIES_PATH,
+                    TS_DATE_COL,
+                    TS_GOV_COL,
+                    TS_VALUE_COL,
+                    )
 
 logger = logging.getLogger(__name__) 
+
+
+############
+# MAP LAYERS
+############ 
 
 
 @st.cache_data(show_spinner=True)
@@ -78,4 +91,25 @@ def load_displacement_layer():
 
 # sprint 2: add one function per new data file, in the same three-line shape, e.g.
 # def load_coverage_layer():
-#     return _load_geo_layer(COVERAGE_LAYER_PATH, COVERAGE_REQUIRED_COLUMNS)    
+#     return _load_geo_layer(COVERAGE_LAYER_PATH, COVERAGE_REQUIRED_COLUMNS) 
+
+
+#########################
+# CUMULATIVE DISPLACEMENT
+#########################
+
+
+@st.cache_data(show_spinner=False)
+def read_timeseries(path_str, mtime):
+    return pd.read_csv(path_str, parse_dates=[TS_DATE_COL])
+
+
+def load_displacement_timeseries():
+    """Return the time series DataFrame, or None if the optional file hasn't been exported yet."""
+    if not TIMESERIES_PATH.exists():
+        return None
+    df = read_timeseries(str(TIMESERIES_PATH), TIMESERIES_PATH.stat().st_mtime)
+    missing = [col for col in (TS_GOV_COL, TS_DATE_COL, TS_VALUE_COL) if col not in df.columns]
+    if missing:
+       raise ValueError(f"{TIMESERIES_PATH.name} is missing columns: {missing}")
+    return df

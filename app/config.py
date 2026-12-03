@@ -88,3 +88,35 @@ MAP_TILES = 'OpenStreetMap'
 
 CURRENT_SPRINT = 1 # layers with sprint > CURRENT_SPRINT will be greyed out in sidebar
 
+#############
+# REPORTS TAB
+#############
+
+# analysis pipeline is still in development, so column names are mapped here 
+# to make future refactors simpler, and avoid pipeline code in app code
+REPORT_COLS = {
+    "total_displaced":  "num_displaced_total",
+    "total_events":     "num_events_total",
+    "last_event_date":  "last_displacement",
+    "rate_ratio":       "deterioration_ratio", # recent monthly rate / baseline monthly rate (displaced)
+    "freq_ratio":       "event_frequency_ratio",   # recent events per month / baseline events per month
+    "severity_ratio":   "severity_ratio",    # recent displaced per event / baseline displaced per event
+    "recent_displaced": "num_displaced_last_3_months",
+    "prior_displaced":  "num_displaced_previous_9_months",
+    "recent_events":    "num_events_last_3_months",
+    "prior_events":     "num_events_previous_9_months",
+    "surge_flag":       "surge_flag",  # True if the recent change is driven by one surge
+    "as_of":            "as_of_date",
+}
+
+RECENT_MONTHS = 3      # "recent" window
+BASELINE_MONTHS = 9    # comparison window before it
+RATIO_UP = 1.25        # ratio >= this counts as "rising"
+RATIO_DOWN = 0.8       # ratio <= this counts as "easing"
+MIN_RECENT_EVENTS = 5  # fewer recent events than this = low confidence
+
+TIMESERIES_PATH = PROCESSED_DIR / "displacement_timeseries.csv"
+TS_GOV_COL = "adm2_name"
+TS_DATE_COL = "date"
+TS_VALUE_COL = "num_displaced"
+TS_VALUE_LABEL = "People displaced"

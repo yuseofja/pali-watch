@@ -82,6 +82,7 @@ def render_sidebar():
     
     return active
 
+
 ########
 # CHARTS
 ########
@@ -90,3 +91,4 @@ def render_sidebar():
 ''' TODO: COME BACK TO THIS!
 def render_displacement_chart(gdf):
 '''
+
