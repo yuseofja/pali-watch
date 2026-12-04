@@ -7,8 +7,9 @@ Created on Mon Nov 30 21:48:03 2026
 
 import folium
 import streamlit as st 
+from functools import partial 
 from streamlit_folium import st_folium
-
+from reports import render_reports_tab
 from config import MAP_CENTER, MAP_ZOOM, DISPLACEMENT_CLASS_COLORS
 from ui_components import build_map, render_sidebar
 from data_loader import load_displacement_layer
@@ -112,11 +113,17 @@ PAGE_CSS = """
   /* Gentle fade-in on load */
   .block-container {animation: pw-fade 0.5s ease-out;}
   @keyframes pw-fade {from {opacity: 0; transform: translateY(6px);} to {opacity: 1; transform: none;}}
+  
+  /* Tighter spacing around the tab switcher and divider */
+  .pw-rule {margin: 1.1rem 0 1.8rem 0;}   /* was 1.6rem below the accent rule */
+  div[data-testid="stHorizontalBlock"]:has(div[data-testid="stButtonGroup"]) {margin-bottom: -0.3rem;}
+  hr {margin: 0.6rem 0 2.1rem 0 !important;} /* spacing around divider */
+
 </style>
 
 <div class="pw-eyebrow">Humanitarian Monitoring</div>
 <div class="pw-title">Pali Watch | راصد فلسطين</div>
-<div class="pw-sub">Decision support for aid efforts in the West Bank</div>
+<div class="pw-sub">Evidence-based decision support for aid efforts in the West Bank</div>
 <div class="pw-rule"></div>
 """
 
@@ -141,9 +148,6 @@ TOOLTIP_CSS = """
 </style>
 """
 
-
-st.divider()
-
 #################
 # LOAD COMPONENTS
 #################
@@ -156,61 +160,94 @@ try:
 except (FileNotFoundError, ValueError) as err:
     st.error(str(err))
     st.stop()
-    
-folium_map = build_map(active_layers, data)
-folium_map.get_root().header.add_child(folium.Element(TOOLTIP_CSS))
-
-# TODO: finish this when plotting functionality has been stubbed out
-#if "displacement" in active_layers:
-#    st.subheader("Displaced persons by governorate")
-#    st.plotly_chart(render_displacement_chart())
 
 
 ##########
 # APP BODY
 ##########
 
-map_col, about_col = st.columns([3, 2], gap="large")
 
-with map_col:
-    # returned_objects below prevents zoom/pan from re-running the whole script
-    st_folium(folium_map, height=600, use_container_width=True, returned_objects=[])
+def on_map_click(map_key):
+    """Runs before the rerun when a governorate is clicked: select it and switch to Reports."""
+    clicked = st.session_state.get(map_key) or {}
+    drawing = clicked.get("last_active_drawing") or {}
+    name = (drawing.get("properties") or {}).get("adm2_name")
+    if not name:
+        return
+    st.session_state["selected_gov"] = name
+    st.session_state["view"] = "Reports"
+    st.session_state["nonce"] += 1  # new map key next time, so a stale click isn't replayed
+   
 
-with about_col:
-    st.subheader("About this map")
-    st.markdown(
-        "Pali Watch shows **where displacement is occurring** across West Bank governorates "
-        "and **where the situation is getting worse**. "
+TABS = ["Map", "Reports"]
+st.session_state.setdefault("nonce", 0)
+
+_, tab_col, _ = st.columns([2, 1, 2])
+with tab_col:
+    st.segmented_control(
+        "View", TABS, default="Map", key="view",
+        label_visibility="collapsed", width="stretch",
     )
+view = st.session_state.get("view") or "Map"
 
-    st.markdown("**How to read the map**")
-    st.caption("Each governorate is colored by its displacement state: level of displacement combined with its recent trend.")
+st.divider()
 
-    # TODO: write one plain-language definition per state (keys must match config)
-    definitions = {
-        "High+Accelerating": "TODO: high displacement and rising faster than its 12-month baseline.",
-        "High+Stable":       "TODO: high displacement, no sign of acceleration.",
-        "Low+Accelerating":  "TODO: lower displacement, but rising.",
-        "Stable":            "TODO: lower displacement, steady or falling.",
-    }
-    for state, color in DISPLACEMENT_CLASS_COLORS.items():
-        st.markdown(
-            f"<span style='display:inline-block;width:12px;height:12px;border-radius:2px;"
-            f"background:{color};margin-right:8px;'></span>**{state}**  \n"
-            f"<span style='color:#6b7280;font-size:0.9rem;'>{definitions.get(state, '')}</span>",
-            unsafe_allow_html=True,
+if view == "Map":
+    folium_map = build_map(active_layers, data)
+    folium_map.get_root().header.add_child(folium.Element(TOOLTIP_CSS)) # add tooltip styles to map
+    map_key = f"map_{st.session_state['nonce']}"
+
+    # define layout of map page
+    map_col, about_col = st.columns([3, 2], gap="large")
+    
+    with map_col:
+        # returned_objects below prevents zoom/pan from re-running the whole script
+        st_folium(folium_map, 
+                  key=map_key,
+                  height=600, 
+                  use_container_width=True, 
+                  returned_objects=["last_active_drawing"],
+                  on_change=partial(on_map_click, map_key)
         )
 
-    with st.expander("Methodology"):
+    with about_col:
+        st.subheader("About this map")
         st.markdown(
-            "- **Level:** TODO (e.g. people displaced in the last 12 months, relative to other governorates)\n"
-            "- **Trend:** TODO (e.g. recent 3-month rate compared with the prior 9-month rate)\n"
-            "- **Update frequency:** TODO"
+            "Pali Watch shows **where displacement is occurring** across West Bank governorates "
+            "and **where the situation is getting worse**. "
+        )
+    
+        st.markdown("**How to read the map**")
+        st.caption("Each governorate is colored by its displacement state: level of displacement combined with its recent trend.")
+    
+        # TODO: write one plain-language definition per state (keys must match config)
+        definitions = {
+            "High+Accelerating": "TODO: high displacement and rising faster than its 12-month baseline.",
+            "High+Stable":       "TODO: high displacement, no sign of acceleration.",
+            "Low+Accelerating":  "TODO: lower displacement, but rising.",
+            "Stable":            "TODO: lower displacement, steady or falling.",
+        }
+        for state, color in DISPLACEMENT_CLASS_COLORS.items():
+            st.markdown(
+                f"<span style='display:inline-block;width:12px;height:12px;border-radius:2px;"
+                f"background:{color};margin-right:8px;'></span>**{state}**  \n"
+                f"<span style='color:#6b7280;font-size:0.9rem;'>{definitions.get(state, '')}</span>",
+                unsafe_allow_html=True,
+            )
+    
+        with st.expander("Methodology"):
+            st.markdown(
+                "- **Level:** TODO (e.g. people displaced in the last 12 months, relative to other governorates)\n"
+                "- **Trend:** TODO (e.g. recent 3-month rate compared with the prior 9-month rate)\n"
+                "- **Update frequency:** TODO"
+            )
+    
+        with st.expander("Data sources & limitations"):
+            st.markdown(
+                "- **Source:** TODO (dataset name, publisher, link)\n"
+                "- **Coverage:** TODO (period covered, date of last update)\n"
+                "- **Limitations:** TODO (e.g. reporting lags, undercounting, governorate-level only)"
         )
 
-    with st.expander("Data sources & limitations"):
-        st.markdown(
-            "- **Source:** TODO (dataset name, publisher, link)\n"
-            "- **Coverage:** TODO (period covered, date of last update)\n"
-            "- **Limitations:** TODO (e.g. reporting lags, undercounting, governorate-level only)"
-        )
+else:
+    render_reports_tab(data["displacement"])

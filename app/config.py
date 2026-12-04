@@ -106,7 +106,9 @@ REPORT_COLS = {
     "recent_events":    "num_events_last_3_months",
     "prior_events":     "num_events_previous_9_months",
     "surge_flag":       "surge_flag",  # True if the recent change is driven by one surge
-    "as_of":            "as_of_date",
+    "region":           "adm1_name",
+    "governorate_name": "adm2_name",
+    "displacement_state":"displacement_state",
 }
 
 RECENT_MONTHS = 3      # "recent" window
