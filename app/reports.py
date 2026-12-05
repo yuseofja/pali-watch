@@ -55,8 +55,10 @@ def fmt_int(v):
     return f"{int(v):,}" if is_num(v) else "n/a"
 
 
-def fmt_date(v):
+def fmt_date(v, dashes=False):
     d = pd.to_datetime(v, errors="coerce") if v is not None else pd.NaT
+    if dashes:
+       return d.strftime("%d-%m-%y") if pd.notna(d) else "n/a"
     return d.strftime("%d %b %Y") if pd.notna(d) else "n/a"
 
 
@@ -90,6 +92,15 @@ def is_low_confidence(row):
     if n is None:
         return None
     return float(n) < MIN_RECENT_EVENTS
+
+
+def days_between(earlier, later):
+    """Whole days from `earlier` to `later`, or None if either date is missing."""
+    a = pd.to_datetime(earlier, errors="coerce") if earlier is not None else pd.NaT
+    b = pd.to_datetime(later, errors="coerce") if later is not None else pd.NaT
+    if pd.isna(a) or pd.isna(b):
+        return None
+    return (b - a).days
 
 
 ##########################
@@ -191,7 +202,7 @@ def render_gov_list(gdf, names, selected):
 ######################
 
 
-def render_header(name, row, max_date_in_data):
+def render_header(name, row, min_date_in_data, max_date_in_data):
     """Currently displays gov name, displacement class color, and deterioration rate"""
     displacement_class = row[REPORT_COLS.get("displacement_state")]    
     color = DISPLACEMENT_CLASS_COLORS.get(displacement_class, NO_DATA_COLOR)
@@ -206,10 +217,14 @@ def render_header(name, row, max_date_in_data):
         f"</div>",
         unsafe_allow_html=True,
     )
+    '''
     bits = [f"Recent = last {RECENT_MONTHS} months, compared with the prior {BASELINE_MONTHS} months"]
     if max_date_in_data:
-        bits.insert(0, f"Data as of {fmt_date(max_date_in_data)}")
+        bits.insert(0, f"Reported displacement between {fmt_date(min_date_in_data)} and {fmt_date(max_date_in_data)}")
     st.caption(" · ".join(bits)) 
+    '''
+    st.caption(f"Reported displacement between {fmt_date(min_date_in_data)} and {fmt_date(max_date_in_data)}") 
+
      
 
 def render_topline(gdf, row, dataset_start_date, dataset_end_date, filter_for_west_bank=True):
@@ -226,11 +241,18 @@ def render_topline(gdf, row, dataset_start_date, dataset_end_date, filter_for_we
     total_displaced_this_gov = row[REPORT_COLS.get("total_displaced")]
     rank = int(gdf_num_displaced.rank(ascending=False, method="min")[row.name]) if is_num(total_displaced_this_gov) else None
     total_displaced = gdf_num_displaced.sum()
+    last_event = get(row, 'last_event_date')
+    days_since_last_event = days_between(last_event, dataset_end_date)
     
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total Displaced", fmt_int(get(row, 'total_displaced')), help=f"Recorded displacement between {dataset_start_date} and {dataset_end_date}")
-    c2.metric("total Events", fmt_int(get(row, 'total_events')), help=f"Displacement events recorded between {dataset_start_date} and {dataset_end_date}")
-    c3.metric("Most Recent Event", fmt_date(get(row, 'last_event_date')), help=f"Last reported event since {dataset_end_date}")
+    c2.metric("Total Events", fmt_int(get(row, 'total_events')), help=f"Displacement events recorded between {dataset_start_date} and {dataset_end_date}")
+    c3.metric(
+           "Since Last Event",
+           "n/a" if days_since_last_event is None else f"{days_since_last_event} day" + ("" if days_since_last_event == 1 else "s"),
+           help=f"Days between this governorate's last reported event ({fmt_date(last_event)}) "
+                f"and the end of the data ({fmt_date(dataset_end_date)})",
+    )    
     c4.metric("Rank", f"#{rank} of {len(gdf_num_displaced)}" if rank else "n/a", help=f"Ranked by total reported displacement since {dataset_start_date}")
     if rank and total_displaced:
         st.caption(f"{total_displaced_this_gov / total_displaced:.1%} of Total Displaced across all{wb_str}governorates ({fmt_int(total_displaced_this_gov)} people).")
@@ -260,6 +282,7 @@ def render_change_card(col, title, ratio, up, down, same, detail):
 
 def render_changes(row):
     st.markdown('#### Recent Changes')
+    st.caption(f"Recent = last {RECENT_MONTHS} months, compared with the prior {BASELINE_MONTHS} months")
     displaced_recent, displaced_prior = get(row, 'recent_displaced'), get(row, 'prior_displaced')
     events_recent, events_prior = get(row, 'recent_events'), get(row, 'prior_events')
     
@@ -305,7 +328,7 @@ def render_response(row):
     headline, reasons = suggest_response(row, state_of(row))
     with st.container(border=True):
         st.markdown(f"**{headline}**")
-        st.caption("Why: " + "\n\n".join(reasons))
+        st.caption("Why:  \n" + "  \n".join(reasons))
     st.caption(
         "Rule-based suggestion from displacement data only. This does not take into account needs on the ground,"
         "access constraints, or what other organizations are already doing (🚧 UNDER CONSTRUCTION 🚧)"
@@ -338,21 +361,26 @@ def timeseries_chart(timeseries, selected):
     if df.empty:
         return None
     fig = px.area(df, x=TS_DATE_COL, y=TS_VALUE_COL, labels={TS_DATE_COL: "", TS_VALUE_COL: TS_VALUE_LABEL})
-    fig.update_traces(line_color=ACCENT, fillcolor="rgba(215,48,39,0.25)")
+    fig.update_traces(
+        line_color=ACCENT,
+        fillcolor="rgba(215,48,39,0.25)",
+        mode="lines+markers",
+        marker=dict(size=7, color=ACCENT),
+    )
     fig.update_layout(height=300, margin=dict(l=0, r=10, t=10, b=0))
     return fig
 
 
 def render_context(gdf, timeseries, selected):
     st.markdown("#### Context")
-    st.markdown("**Over time**")
+    st.markdown("**Cumulative Displacement Over Time**")
     fig = timeseries_chart(timeseries, selected) if timeseries is not None else None
     if fig is not None:
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
     else:
         st.caption("No time series for this governorate yet. Export it to data/processed to show trend chart here")
     st.markdown("**How it compares**")
-    st.plotly_chart(comparison_chart(gdf, selected), width="stretch")
+    st.plotly_chart(comparison_chart(gdf, selected), use_container_width=True)
                                                              
     
 def render_notes():
@@ -370,7 +398,7 @@ def render_details(gdf, timeseries, selected):
     row = gdf[gdf[REPORT_COLS.get('governorate_name')] == selected].iloc[0]
     max_date_in_data = fmt_date(timeseries[TS_DATE_COL].max()) if timeseries is not None else None
     min_date_in_data = fmt_date(timeseries[TS_DATE_COL].min()) if timeseries is not None else None
-    render_header(selected, row, max_date_in_data) 
+    render_header(selected, row, min_date_in_data, max_date_in_data) 
     st.write("")
     render_topline(gdf, row, min_date_in_data, max_date_in_data)
     st.write("")

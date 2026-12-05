@@ -70,6 +70,7 @@ NO_DATA_COLOR = '#bdbdbd'
 DISPLACEMENT_REQUIRED_COLUMNS = [
     "adm2_name",
     "displaced_per_month_last_1_month",
+    'displacement_state'
 ] 
 
 ##############
@@ -117,8 +118,8 @@ RATIO_UP = 1.25        # ratio >= this counts as "rising"
 RATIO_DOWN = 0.8       # ratio <= this counts as "easing"
 MIN_RECENT_EVENTS = 5  # fewer recent events than this = low confidence
 
-TIMESERIES_PATH = PROCESSED_DIR / "displacement_timeseries.csv"
+TIMESERIES_PATH = PROCESSED_DIR / "displacement" / "cumulative_displacement.csv"
 TS_GOV_COL = "adm2_name"
-TS_DATE_COL = "date"
-TS_VALUE_COL = "num_displaced"
-TS_VALUE_LABEL = "People displaced"
+TS_DATE_COL = "YEAR_WEEK"
+TS_VALUE_COL = "num_displaced_cumulative"
+TS_VALUE_LABEL = "People displaced (cumulative)"

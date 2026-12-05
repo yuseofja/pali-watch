@@ -12,7 +12,7 @@ from streamlit_folium import st_folium
 from reports import render_reports_tab
 from config import MAP_CENTER, MAP_ZOOM, DISPLACEMENT_CLASS_COLORS
 from ui_components import build_map, render_sidebar
-from data_loader import load_displacement_layer
+from data_loader import load_displacement_layer, load_displacement_timeseries
 
 
 #####################
@@ -157,10 +157,10 @@ active_layers = render_sidebar()
 # load data
 try:
     data = {"displacement": load_displacement_layer()}
+    timeseries = load_displacement_timeseries()
 except (FileNotFoundError, ValueError) as err:
     st.error(str(err))
     st.stop()
-
 
 ##########
 # APP BODY
@@ -181,11 +181,12 @@ def on_map_click(map_key):
 
 TABS = ["Map", "Reports"]
 st.session_state.setdefault("nonce", 0)
+st.session_state.setdefault("view", "Map")   # <- added: the starting tab lives here now
 
 _, tab_col, _ = st.columns([2, 1, 2])
 with tab_col:
     st.segmented_control(
-        "View", TABS, default="Map", key="view",
+        "View", TABS, key="view",            # <- removed default="Map"
         label_visibility="collapsed", width="stretch",
     )
 view = st.session_state.get("view") or "Map"
@@ -250,4 +251,4 @@ if view == "Map":
         )
 
 else:
-    render_reports_tab(data["displacement"])
+    render_reports_tab(data["displacement"], timeseries)

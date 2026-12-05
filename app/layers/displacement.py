@@ -14,27 +14,29 @@ import numpy as np
 import pandas as pd
 from config import DISPLACEMENT_CLASS_COLORS, LAYERS, NO_DATA_COLOR
 
-DISPLACEMENT_CLASS_COL = "classification_level"
-TOOLTIP_FIELDS = ['adm1_name', 'adm2_name', 'displaced_per_month_last_3_months']
-TOOLTIP_ALIASES =  ['Region', 'Governorate', 'Recent Displacement Rate (per month)']
+DISPLACEMENT_CLASS_COL = "displacement_state"
+TOOLTIP_FIELDS = ['adm2_name', 'displaced_per_month_last_3_months']
+TOOLTIP_ALIASES =  ['Governorate', 'Recent Displacement Rate (per month)']
 
 
 def prepare_tooltip_data(gdf):
     """Format columns from displacement gdf that will be used in the tooltip"""
-    
-    out = gdf[TOOLTIP_FIELDS + ["geometry"]].copy()
-    
+
+    # keep the class column too: the style function needs it to pick each governorate's color
+    keep = list(dict.fromkeys([DISPLACEMENT_CLASS_COL, *TOOLTIP_FIELDS, "geometry"]))
+    out = gdf[keep].copy()
+
     # cast str columns as str type, replace any nan with "n/a"
-    for col in ["adm1_name", "adm2_name"]:
+    for col in ["adm2_name"]:
         out[col] = out[col].astype("object").where(out[col].notna(), 'n/a').astype(str)
-    
-    # cast numeric columns to numeric type with one deciaml place, replace any nan with "n/a"
+
+    # cast numeric columns to numeric type with one decimal place, replace any nan with "n/a"
     for col in ['displaced_per_month_last_3_months']:
         out[col] = (
             pd.to_numeric(out[col], errors='coerce')
             .map(lambda x: f"{x:+.1f}" if np.isfinite(x) else "n/a")
         )
-    
+
     return out
 
 
@@ -58,7 +60,7 @@ def add_displacement_layer(folium_map, gdf):
     """create new layer on folium map with the necessary displacement metrics"""
     
     layer_data = prepare_tooltip_data(gdf)
-    
+
     folium.GeoJson(
         layer_data, 
         name=LAYERS["displacement"]["label"],
